@@ -37,7 +37,7 @@ All code changes have been completed and verified:
 ### 1. wire.hpp (1.14 KB) ✅
 
 **Key Changes**:
-- ✅ Includes transmitter header: `#include "../rojan-transmitter/udp_audio_packet.hpp"`
+- ✅ Includes transmitter header: `#include "../transmitter/udp_audio_packet.hpp"`
 - ✅ Calls `audio::transport::ParsePacket` DIRECTLY (line 15-21)
 - ✅ Derives frame count: `packet.payload.size() / audio::transport::kBytesPerFrame` (line 27-28)
 - ✅ Removed all duplicate constants (kHeaderSize, kFramesPerPacket, kPayloadSize, kDatagramSize)
@@ -83,7 +83,7 @@ return Header{
 ### 3. test_wire_regression.cpp (7.59 KB) ✅
 
 **Test Details**:
-- ✅ Includes transmitter header: `#include "rojan-transmitter/udp_audio_packet.hpp"`
+- ✅ Includes transmitter header: `#include "transmitter/udp_audio_packet.hpp"`
 - ✅ Uses transmitter's constants (kHeaderSize, kBytesPerFrame, kFramesPerPacket, kPayloadSize, kDatagramSize, kFramesPerCallback, kPacketsPerCallback, kCallbackPayloadSize, kCallbackDatagramSize)
 - ✅ Creates 480-frame PCM payload (1920 bytes)
 - ✅ Calls `audio::transport::PacketizeCallback` to generate two 1000-byte datagrams
@@ -156,7 +156,7 @@ kCallbackDatagramSize = 2000               // 2 * 1000 bytes
 - ✅ Regression test verifies frame counts (240 each)
 - ✅ Regression test verifies payload sizes (960 each)
 - ✅ Leaves transmitter untouched
-- ✅ Leaves original receiver (rojan-receiver) untouched
+- ✅ Leaves original receiver (receiver) untouched
 
 ---
 

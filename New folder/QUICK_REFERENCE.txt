@@ -16,7 +16,7 @@
 ## ✅ WHAT WAS IMPLEMENTED
 
 ### 1. wire.hpp (1.14 KB)
-- **Line 6**: `#include "../rojan-transmitter/udp_audio_packet.hpp"`
+- **Line 6**: `#include "../transmitter/udp_audio_packet.hpp"`
 - **Lines 15-21**: Direct call to `audio::transport::ParsePacket()`
 - **Lines 27-28**: Frame count derived from `payload.size() / audio::transport::kBytesPerFrame`
 - **Result**: 44 lines (down from 70, 37% reduction)
@@ -158,10 +158,10 @@ rojan::WireLayout::decode()
 
 ```
 C:\Users\USER\Desktop\rojan-audio-project\
-├─ rojan-transmitter/
+├─ transmitter/
 │  └─ udp_audio_packet.hpp (source of truth)
 │
-├─ rojan-receiver/ (original, untouched)
+├─ receiver/ (original, untouched)
 │
 └─ New folder/ (receiver implementation)
    ├─ wire.hpp (UPDATED)
@@ -276,6 +276,6 @@ If the build fails:
 If regression test fails:
 
 1. Ensure transmitter header is found: Check CMakeLists.txt line 8
-2. Verify file paths: wire.hpp and rojan-transmitter should be siblings
+2. Verify file paths: wire.hpp and transmitter should be siblings
 3. Check C++ standard is C++20 or higher
 4. Rebuild clean: `rm -rf build && cmake -B build && cmake --build build`

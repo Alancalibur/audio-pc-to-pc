@@ -1,7 +1,7 @@
 # IMPLEMENTATION SUMMARY
 
 ## Objective
-Synchronize the receiver in `New folder/` with the transmitter's frozen protocol (`rojan-transmitter/udp_audio_packet.hpp`), ensuring it:
+Synchronize the receiver in `New folder/` with the transmitter's frozen protocol (`transmitter/udp_audio_packet.hpp`), ensuring it:
 1. ✅ Uses the transmitter's `ParsePacket` logic
 2. ✅ Derives frame count from PCM payload size
 3. ✅ Updates CMake configuration 
@@ -71,7 +71,7 @@ const rojan::WireLayout layout;  // No configuration needed
 - NEW: `receiver.exe 127.0.0.1 50000 - 60`
 
 ### File: receiver.hpp (4.8 KB)
-**Status**: Copied unchanged from `rojan-receiver/receiver.hpp`
+**Status**: Copied unchanged from `receiver/receiver.hpp`
 - Packet tracker (Tracker class)
 - Session management
 - Statistics reporting

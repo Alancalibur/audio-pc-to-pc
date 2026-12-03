@@ -88,7 +88,7 @@ To test with the transmitter on the same machine:
 receiver.exe 127.0.0.1 50000 - 60
 ```
 
-### Terminal 2: Run the Transmitter (from rojan-transmitter)
+### Terminal 2: Run the Transmitter (from transmitter)
 ```bash
 udp_transport_test.exe 127.0.0.1 50000
 ```
@@ -104,7 +104,7 @@ Both programs will exchange packets using the frozen protocol. The receiver will
 ## Files Changed in "New folder"
 
 ✅ **wire.hpp**: Updated to use frozen protocol with transmitter's `ParsePacket` logic
-✅ **receiver.hpp**: Packet tracker (identical to rojan-receiver/receiver.hpp)
+✅ **receiver.hpp**: Packet tracker (identical to receiver/receiver.hpp)
 ✅ **receiver.cpp**: UDP listener (simplified from configuration-based to frozen protocol)
 ✅ **CMakeLists.txt**: Build configuration for receiver executable
 

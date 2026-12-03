@@ -33,7 +33,7 @@ This command:
 ## ✅ Implementation Status
 
 ### Synchronization Complete
-- ✅ Uses transmitter's frozen protocol (`rojan-transmitter/udp_audio_packet.hpp`)
+- ✅ Uses transmitter's frozen protocol (`transmitter/udp_audio_packet.hpp`)
 - ✅ Frame count **derived** from PCM payload size (1920 / 4 = 240 frames)
 - ✅ All 13 validation checks match transmitter's `ParsePacket()`
 - ✅ Big-endian multi-byte fields (network byte order)
@@ -118,7 +118,7 @@ Terminal 1:
 receiver.exe 127.0.0.1 50000 - 60
 ```
 
-Terminal 2 (from rojan-transmitter/):
+Terminal 2 (from transmitter/):
 ```bash
 udp_transport_test.exe 127.0.0.1 50000
 ```

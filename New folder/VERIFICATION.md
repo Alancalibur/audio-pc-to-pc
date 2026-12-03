@@ -131,7 +131,7 @@ const auto read_be = [&bytes](std::size_t offset, std::size_t width) -> std::uin
 ## Protocol Constants Alignment
 
 ```cpp
-// Transmitter (rojan-transmitter/udp_audio_packet.hpp)
+// Transmitter (transmitter/udp_audio_packet.hpp)
 inline constexpr std::size_t kHeaderSize = 40;
 inline constexpr std::size_t kFramesPerPacket = 240;
 inline constexpr std::size_t kBytesPerFrame = 2 * 2;  // 2 channels * 2 bytes

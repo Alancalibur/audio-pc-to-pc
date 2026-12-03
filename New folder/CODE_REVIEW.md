@@ -8,7 +8,7 @@
 
 #include <span>
 #include <optional>
-#include "../rojan-transmitter/udp_audio_packet.hpp"
+#include "../transmitter/udp_audio_packet.hpp"
 
 namespace rojan {
 

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../rojan-transmitter/udp_audio_packet.hpp"
+#include "../transmitter/udp_audio_packet.hpp"
 
 #include <algorithm>
 #include <array>

@@ -44,7 +44,7 @@ receiver.exe 127.0.0.1 50000 - 60
 
 ## KEY FACTS
 
-- **Source**: Uses `rojan-transmitter/udp_audio_packet.hpp` as source of truth
+- **Source**: Uses `transmitter/udp_audio_packet.hpp` as source of truth
 - **Frame Count**: Derived from PCM payload (1920 / 4 = **240 frames**)
 - **Validation**: All 13 checks match transmitter's `ParsePacket()`
 - **Packet Format**: UNCHANGED (frozen protocol)
@@ -87,7 +87,7 @@ Terminal 1:
 receiver.exe 127.0.0.1 50000 - 60
 ```
 
-Terminal 2 (from rojan-transmitter/):
+Terminal 2 (from transmitter/):
 ```bash
 udp_transport_test.exe 127.0.0.1 50000
 ```

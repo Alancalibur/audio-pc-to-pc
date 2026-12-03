@@ -2,7 +2,7 @@
 
 ### Implementation Summary
 
-The `New folder/wire.hpp` has been successfully synchronized with the transmitter's frozen protocol (`rojan-transmitter/udp_audio_packet.hpp`).
+The `New folder/wire.hpp` has been successfully synchronized with the transmitter's frozen protocol (`transmitter/udp_audio_packet.hpp`).
 
 ### Key Changes
 
@@ -51,7 +51,7 @@ This is derived from the validated payload size and matches the transmitter's `k
 ### File Implementations
 
 #### New Folder Structure
-- `receiver.hpp`: Packet tracking and statistics (Tracker class, same as rojan-receiver)
+- `receiver.hpp`: Packet tracking and statistics (Tracker class, same as receiver)
 - `receiver.cpp`: UDP listener main program
 - `wire.hpp`: Frozen protocol decoder using transmitter constants
 - `CMakeLists.txt`: Build configuration

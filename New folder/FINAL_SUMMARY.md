@@ -131,7 +131,7 @@ target_include_directories(receiver PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/..")
 
 This allows the receiver to include:
 ```cpp
-#include "../rojan-transmitter/udp_audio_packet.hpp"
+#include "../transmitter/udp_audio_packet.hpp"
 ```
 
 ### test_wire_regression.cpp - Regression Test
@@ -210,7 +210,7 @@ Datagram: 1000 bytes total
 | `receiver.hpp` | 4.72 KB | ✅ Ready | No changes needed |
 | `CMakeLists.txt` | 0.96 KB | ✅ Updated | Transmitter include path + test config |
 | `test_wire_regression.cpp` | 7.59 KB | ✅ Created | Regression test with PacketizeCallback |
-| `rojan-transmitter/udp_audio_packet.hpp` | - | ✅ Untouched | Source of truth |
+| `transmitter/udp_audio_packet.hpp` | - | ✅ Untouched | Source of truth |
 | Original receiver folder | - | ✅ Untouched | Not modified |
 
 ---
@@ -278,7 +278,7 @@ CMake is not installed. Please install Visual Studio Community or MinGW.
 
 ## FROZEN PROTOCOL COMPLIANCE
 
-✅ **Fully Compliant** with `rojan-transmitter/udp_audio_packet.hpp`
+✅ **Fully Compliant** with `transmitter/udp_audio_packet.hpp`
 
 - Datagram size: 1000 bytes (40 + 960)
 - Frame count per packet: 240

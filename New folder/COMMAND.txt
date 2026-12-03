@@ -44,7 +44,7 @@ BUILD FIRST:
 
 SYNCHRONIZATION STATUS:
 
-    ✅ Uses transmitter's frozen protocol (rojan-transmitter/udp_audio_packet.hpp)
+    ✅ Uses transmitter's frozen protocol (transmitter/udp_audio_packet.hpp)
     ✅ Frame count derived from PCM payload (1920 / 4 = 240)
     ✅ All 13 validation checks match transmitter's ParsePacket()
     ✅ Packet format UNCHANGED

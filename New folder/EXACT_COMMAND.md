@@ -74,7 +74,7 @@ cmake --build build --config Release
 ### ✅ What Was Changed
 1. **wire.hpp**: Replaced configuration-based layout with frozen protocol using transmitter's constants
 2. **receiver.cpp**: Simplified to remove layout file parsing (now uses hardcoded frozen protocol)
-3. **receiver.hpp**: Copied from rojan-receiver (Tracker class unchanged)
+3. **receiver.hpp**: Copied from receiver (Tracker class unchanged)
 4. **CMakeLists.txt**: Created (simpler, no layout dependency)
 
 ### ✅ What Was NOT Changed
@@ -98,7 +98,7 @@ cmake --build build --config Release
 ```
 New folder/
 ├── CMakeLists.txt              ← Build configuration
-├── receiver.hpp                ← Packet tracker (from rojan-receiver)
+├── receiver.hpp                ← Packet tracker (from receiver)
 ├── receiver.cpp                ← Main UDP listener
 ├── wire.hpp                    ← Frozen protocol decoder (synchronized)
 ├── udp_audio_packet.hpp        ← Reference only (transmitter format)
@@ -132,7 +132,7 @@ Terminal 1:
 receiver.exe 127.0.0.1 50000 - 60
 ```
 
-Terminal 2 (from rojan-transmitter/):
+Terminal 2 (from transmitter/):
 ```bash
 udp_transport_test.exe 127.0.0.1 50000
 ```

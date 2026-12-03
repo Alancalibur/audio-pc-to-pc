@@ -32,7 +32,7 @@ Searched locations:
 #include "receiver.hpp"
 #include <span>
 #include <optional>
-#include "../rojan-transmitter/udp_audio_packet.hpp"
+#include "../transmitter/udp_audio_packet.hpp"
 
 namespace rojan {
 
@@ -119,7 +119,7 @@ add_test(NAME wire_regression COMMAND test_wire_regression)
 ### ✅ test_wire_regression.cpp - VERIFIED CORRECT
 
 **Test Structure**:
-1. ✅ Includes transmitter header: `#include "rojan-transmitter/udp_audio_packet.hpp"`
+1. ✅ Includes transmitter header: `#include "transmitter/udp_audio_packet.hpp"`
 2. ✅ Creates 480-frame PCM payload using transmitter constants
 3. ✅ Calls `audio::transport::PacketizeCallback` to generate two 1000-byte datagrams
 4. ✅ Decodes both datagrams through `rojan::WireLayout::decode()`
@@ -255,7 +255,7 @@ test_wire_regression.exe
 ## Verification Without Compilation
 
 ### Code Structure Verification
-- ✅ `wire.hpp` includes `../rojan-transmitter/udp_audio_packet.hpp`
+- ✅ `wire.hpp` includes `../transmitter/udp_audio_packet.hpp`
 - ✅ `wire.hpp::decode()` returns type matches `rojan::Header`
 - ✅ Frame count calculation: `payload.size() / audio::transport::kBytesPerFrame`
 - ✅ No duplicate constants (all from `audio::transport::`)
@@ -281,7 +281,7 @@ test_wire_regression.exe
 
 ### Protocol Constants Alignment
 ```cpp
-// From rojan-transmitter/udp_audio_packet.hpp
+// From transmitter/udp_audio_packet.hpp
 kHeaderSize = 40
 kBytesPerFrame = 2 channels * 2 bytes = 4
 kFramesPerPacket = 240
