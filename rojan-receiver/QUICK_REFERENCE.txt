@@ -1,0 +1,175 @@
+╔════════════════════════════════════════════════════════════════════════════╗
+║                     COMPATIBILITY REVIEW - QUICK REFERENCE                ║
+╚════════════════════════════════════════════════════════════════════════════╝
+
+QUESTION: Does the receiver support this sender?
+  Session: 64-bit random | Seq: 32-bit | Pos: 64-bit | 480 frames | PCM16 @48kHz
+
+ANSWER: ✅ YES - No protocol changes needed
+
+═════════════════════════════════════════════════════════════════════════════
+
+HARD-CODED CHECKS (All Pass):
+
+  ✅ Session ID:          64-bit unique             [receiver.hpp:83]
+  ✅ Sequence Number:     32-bit incremental        [receiver.hpp:97,107,111]
+  ✅ Sample Position:     64-bit absolute frames    [receiver.hpp:129]
+  ✅ Frame Count:         >= 1 frame, any value     [receiver.hpp:74]
+  ✅ Audio Format:        PCM16 stereo (4 B/frame)  [receiver.hpp:76]
+  ✅ Payload Validation:  payload == frames * 4     [receiver.hpp:76]
+  ✅ Datagram Size:       <= 65507 bytes            [UDP limit]
+
+═════════════════════════════════════════════════════════════════════════════
+
+LAYOUT-DEPENDENT (Must Provide - See Layout File Format Below):
+
+  ⚠️  Header Structure      Offsets, widths, sizes
+  ⚠️  Byte Order            "little" or "big"
+  ⚠️  Magic Number          Decimal constant
+  ⚠️  Version Number        Decimal constant
+  ⚠️  Flags Mask            Allowed bits (decimal)
+  ⚠️  Reserved Rule         "zero" or "ignore"
+  ⚠️  Session Sentinel      Decimal or "none"
+
+═════════════════════════════════════════════════════════════════════════════
+
+ASSUMPTIONS (Sender Must Satisfy):
+
+  1. Unique session IDs (never reused in one receiver run)
+  2. Sequence increments by exactly 1 each packet
+  3. Sample positions are absolute frame indices
+  4. Payload length always = frame_count * 4
+  5. Byte order consistent across all fields
+  6. Fixed-size header (no variable-length encoding)
+  7. At least 1 frame per packet
+
+═════════════════════════════════════════════════════════════════════════════
+
+LAYOUT FILE FORMAT:
+
+  <header_bytes> <endian> <magic> <version> <flags_mask> <sentinel> <rule>
+  magic <offset> <width>
+  version <offset> <width>
+  flags <offset> <width>
+  session_id <offset> <width>
+  sequence_number <offset> <width>
+  sample_position <offset> <width>
+  sender_timestamp_ns <offset> <width>
+  frame_count <offset> <width>
+  payload_length <offset> <width>
+  reserved <offset> <width>
+
+EXAMPLE (adjust offsets/widths from sender code):
+
+  32 little 48879 1 0 none zero
+  magic 0 2
+  version 2 1
+  flags 3 1
+  session_id 4 8
+  sequence_number 12 4
+  sample_position 16 8
+  sender_timestamp_ns 24 8
+  frame_count 32 2
+  payload_length 34 2
+  reserved 36 0
+
+═════════════════════════════════════════════════════════════════════════════
+
+CRITICAL RISKS:
+
+  🔴 HIGHEST: Session ID reuse
+     If sender restarts with same ID: packets dropped as retired_session
+     Mitigation: Confirm sender uses random or counter-based IDs
+
+  🟡 HIGH:   Wrong layout file
+     If offsets/magic/version wrong: 100% packet rejection as invalid
+     Mitigation: Extract from sender code, verify with one datagram
+
+  🟡 HIGH:   Byte order mismatch
+     If sender little-endian, layout says big-endian: garbage numbers
+     Mitigation: Confirm byte order, test with known datagram
+
+═════════════════════════════════════════════════════════════════════════════
+
+SEQUENCE NUMBER HANDLING (32-bit, Verified):
+
+  mask_      = 0xFFFFFFFF
+  half_      = 0x80000000 (2,147,483,648)
+  forward    = (packet.seq - head) & mask_
+
+  Decision:
+    forward == 0:        Duplicate (rejected)
+    0 < forward < half:  New (advance head), lost = forward - 1
+    forward == half:     Ambiguous (rejected as invalid)
+    forward > half:      Old data (check window history)
+
+  Wraparound: 0xFFFFFFFD → 0xFFFFFFFE → 0xFFFFFFFF → 0x00000000 ✅ Works
+
+═════════════════════════════════════════════════════════════════════════════
+
+SESSION RESET HANDLING (Verified):
+
+  New session ID received:
+    1. If ID in retired set → DROP as retired_session
+    2. Else:
+       - Add old ID to retired set
+       - Increment resets counter
+       - Clear sequence ring (all slots = unseen)
+       - Clear coverage map (all intervals)
+       - Start new session with fresh baseline
+
+  Result: Old session ID permanently banned, new session starts fresh ✅
+
+═════════════════════════════════════════════════════════════════════════════
+
+INTEGRATION STEPS:
+
+  DAY 1 (Blocker):
+    1. Extract layout from sender serializer
+    2. Write sender.layout file
+    3. Hand-verify one real datagram
+
+  DAY 2 (Validation):
+    4. Run loopback: python test_loopback.py ./receiver.exe
+    5. Run clean test: 60 seconds streaming
+       Expected: invalid=0, lost=0, duplicate=0, out_of_order=0
+    6. Test session reset: restart sender, check resets=1
+
+  DAY 3+ (Extended):
+    7. Test network impairments (loss, reordering)
+    8. Test sequence wrap (near uint32_max)
+    9. Cross-PC test with IP filter
+    10. Long-run test (1+ hour)
+
+═════════════════════════════════════════════════════════════════════════════
+
+SUCCESS CRITERIA (60-second clean run):
+
+  received        = 28,800 packets (100 pps @ 48kHz)
+  accepted        = 28,800
+  invalid         = 0 ✅
+  lost            = 0 ✅
+  duplicate       = 0 ✅
+  out_of_order    = 0 ✅
+  resets          = 0 ✅
+  uncovered_frames = 0 ✅
+
+═════════════════════════════════════════════════════════════════════════════
+
+DELIVERABLES:
+
+  INTEGRATION_SUMMARY.md      Complete overview, next steps, success criteria
+  VALIDATION_REPORT.md        Field-by-field analysis
+  SENDER_CONTRACT.md          Full specification of sender requirements
+  COMPATIBILITY_CHECKLIST.txt Testing plan, blockers, verification
+  LAYOUT_vs_HARDCODED.md      Architecture explanation (2 layers)
+  QUICK_REFERENCE.txt         This file
+
+═════════════════════════════════════════════════════════════════════════════
+
+FINAL VERDICT: ✅ PASS - READY FOR INTEGRATION
+
+No receiver code changes needed. Only requirement: provide layout file from
+sender serializer and confirm sender uses unique session IDs.
+
+═════════════════════════════════════════════════════════════════════════════

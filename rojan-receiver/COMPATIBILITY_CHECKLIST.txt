@@ -1,0 +1,588 @@
+================================================================================
+RECEIVER COMPATIBILITY CHECKLIST FOR SPECIFIED SENDER
+================================================================================
+
+Sender Specification:
+  - Session ID: 64-bit random
+  - Sequence: 32-bit (unsigned, increment by 1, natural wrap)
+  - Sample Position: 64-bit absolute frame index
+  - Timestamp: 64-bit nanoseconds
+  - Frame Count: 480 frames per packet
+  - Audio: PCM16 stereo (4 bytes/frame = 1920 bytes payload)
+  - Sample Rate: 48 kHz
+
+================================================================================
+HARD-CODED RECEIVER CONSTRAINTS (No Changes Needed)
+================================================================================
+
+CONSTRAINT 1: PCM16 Stereo Format
+  Requirement: payload_bytes == frame_count * 4
+  Sender Config: 480 * 4 = 1920 ✓
+  Status: ✅ PASS
+
+CONSTRAINT 2: At Least 1 Frame Per Packet
+  Requirement: frame_count >= 1
+  Sender Config: 480 >= 1 ✓
+  Status: ✅ PASS
+
+CONSTRAINT 3: Frame Count Doesn't Overflow
+  Requirement: frame_count * 4 <= UINT64_MAX
+  Sender Config: 480 * 4 << 2^62 ✓
+  Status: ✅ PASS
+
+CONSTRAINT 4: Sample Position Doesn't Wrap in Datagram
+  Requirement: position + frame_count <= UINT64_MAX
+  Sender Config: 64-bit position, +480 each packet ✓
+  Status: ✅ PASS
+
+CONSTRAINT 5: Sequence Number Fits Mask
+  Requirement: sequence <= (1 << 32) - 1
+  Sender Config: 32-bit sequence ✓
+  Status: ✅ PASS
+
+CONSTRAINT 6: Modular Sequence Arithmetic
+  Requirement: Half-space = 2^31 (wrap detection threshold)
+  Sender Config: 32-bit uses 2^31 as limit ✓
+  Status: ✅ PASS
+
+CONSTRAINT 7: Session Tracking
+  Requirement: Unique session IDs per stream
+  Sender Config: Random 64-bit ✓
+  Status: ✅ PASS
+
+CONSTRAINT 8: Payload Validation Invariants
+  - Payload bytes == frame_count * 4: ✓
+  - Frame count >= 1: ✓
+  - Sequence <= mask: ✓
+  - Position + frames <= UINT64_MAX: ✓
+  Status: ✅ ALL PASS
+
+================================================================================
+LAYOUT-DEPENDENT REQUIREMENTS (Must Provide Layout File)
+================================================================================
+
+REQUIREMENT A: Header Structure
+  Status: ⚠️ MUST PROVIDE
+  Action: Extract from sender serializer (struct offsets, header size)
+  
+REQUIREMENT B: Byte Order
+  Status: ⚠️ MUST PROVIDE
+  Action: Determine if sender uses little-endian or big-endian
+  Impact: Affects decoding of all numeric fields
+  
+REQUIREMENT C: Magic Number
+  Status: ⚠️ MUST PROVIDE
+  Action: Extract magic constant value (convert to decimal)
+  Impact: Every packet with wrong magic is invalid
+  
+REQUIREMENT D: Version Number
+  Status: ⚠️ MUST PROVIDE
+  Action: Extract version constant value (decimal)
+  Impact: Version mismatch → all packets invalid
+  
+REQUIREMENT E: Flags Mask
+  Status: ⚠️ MUST PROVIDE
+  Action: Extract flags bitmask (typically 0 if unused)
+  Impact: Flags outside mask cause packet rejection
+  
+REQUIREMENT F: Session ID Width
+  Status: ⚠️ SHOULD BE 8 BYTES (64-bit)
+  Action: Confirm in layout: session_id <offset> 8
+  Impact: Narrower field truncates ID, breaks uniqueness
+  
+REQUIREMENT G: Sequence Number Width
+  Status: ⚠️ SHOULD BE 4 BYTES (32-bit)
+  Action: Confirm in layout: sequence_number <offset> 4
+  Impact: Width determines wrap point and history window
+  
+REQUIREMENT H: Sample Position Width
+  Status: ⚠️ SHOULD BE 8 BYTES (64-bit)
+  Action: Confirm in layout: sample_position <offset> 8
+  Impact: Narrower field causes wraparound, breaks tracking
+  
+REQUIREMENT I: Frame Count Width
+  Status: ⚠️ SENDER CHOICE (1-8 bytes)
+  Action: Determine from sender code (typically 2 bytes)
+  Impact: Width must fit max frame count value
+  
+REQUIREMENT J: Payload Length Width
+  Status: ⚠️ SENDER CHOICE (1-8 bytes)
+  Action: Determine from sender code (typically 2 bytes)
+  Impact: Width must fit max payload size (1920+ bytes)
+  
+REQUIREMENT K: Reserved Bytes
+  Status: ⚠️ MUST PROVIDE
+  Action: Specify "zero" or "ignore"
+  Impact: If "zero", nonzero reserved bytes are invalid
+  
+REQUIREMENT L: Invalid Session Sentinel
+  Status: ⚠️ MUST PROVIDE
+  Action: Specify sentinel value or "none"
+  Impact: Matching session IDs are invalid
+
+================================================================================
+FIELD INTERPRETATION VERIFICATION
+================================================================================
+
+FIELD: session_id (Requirement: 8 bytes, 64-bit)
+  Receiver interprets as: uint64_t (unsigned)
+  Your sender: Random 64-bit value
+  Status: ✅ MATCH
+  Assumption: Receiver requires unique IDs within run
+  Assumption: Receiver bans ID reuse (retired set)
+  Risk: Sender restart must use new ID or packets dropped
+
+FIELD: sequence_number (Requirement: 4 bytes, 32-bit)
+  Receiver interprets as: uint64_t masked to 32-bit
+  Your sender: 32-bit unsigned, increment by 1 each packet
+  Receiver logic: Modular arithmetic, (packet.seq - head) & 0xFFFFFFFF
+  Status: ✅ MATCH
+  Assumption: Receiver detects forward jumps < 2^31 as loss
+  Assumption: Receiver detects forward jump == 2^31 as ambiguous (invalid)
+  Risk: Reordering > 2^31 packets appears as old data
+
+FIELD: sample_position (Requirement: 8 bytes, 64-bit)
+  Receiver interprets as: uint64_t (absolute frame index)
+  Your sender: Absolute frame within session
+  Receiver logic: Tracks interval union [position, position+frames)
+  Status: ✅ MATCH
+  Assumption: Receiver expects monotonic increase by frame_count
+  Assumption: Gaps between position values indicate missing frames
+  Risk: Position jumps create disjoint coverage intervals (not an error, expected)
+
+FIELD: sender_timestamp_ns (Requirement: 8 bytes, 64-bit)
+  Receiver interprets as: uint64_t (never validated)
+  Your sender: Nanoseconds since epoch or reference
+  Receiver logic: Decoded, stored, never checked
+  Status: ✅ PASS
+  Consequence: Wrong timestamps go unnoticed
+
+FIELD: frame_count (Requirement: 1-8 bytes, any value)
+  Receiver interprets as: uint64_t (number of audio frames)
+  Your sender: 480 frames per packet
+  Receiver logic: Validates payload_bytes == frames * 4
+  Status: ✅ MATCH
+  Assumption: Receiver requires > 0 frames
+  Assumption: Frame count * 4 must equal payload_length field
+
+================================================================================
+ENDIANNESS ANALYSIS
+================================================================================
+
+Receiver byte-order handling (wire.hpp:76):
+  for (size_t i = 0; i < width; ++i) {
+      const auto source = little_ ? width - 1 - i : i;
+      value = (value << 8) | bytes[offset + source];
+  }
+
+Interpretation:
+  - little-endian: Reverses byte order (Intel style)
+  - big-endian: Natural byte order (network order)
+  
+Status: ✅ BOTH SUPPORTED
+
+Requirement for sender:
+  - Use ONE consistent byte order across all fields
+  - Layout file must specify "little" or "big"
+  - Every field uses the same byte order
+
+Risk: Mixed endianness or layout mismatch → all numbers decode backwards
+
+================================================================================
+PACKET VALIDATION CHAIN
+================================================================================
+
+The receiver performs these checks in order:
+
+1. Datagram size >= header size
+   Status: ✅ Sender uses UDP (variable frame count handled)
+
+2. Magic matches layout value
+   Status: ⚠️ Must match exactly (layout must be correct)
+
+3. Version matches layout value
+   Status: ⚠️ Must match exactly (layout must be correct)
+
+4. Flags within allowed mask
+   Status: ⚠️ No bits outside mask allowed
+
+5. Reserved bytes pass rule (zero or ignore)
+   Status: ⚠️ Depends on layout setting
+
+6. Session ID not equal to sentinel
+   Status: ⚠️ Depends on layout setting (or "none")
+
+7. Payload length == frame_count * 4
+   Status: ✅ Sender must respect this invariant
+
+8. Payload length == datagram size - header size
+   Status: ✅ Exact datagram size required
+
+9. Session ID not in retired set
+   Status: ✅ Sender must use new ID on restart
+
+10. Sequence number <= mask
+    Status: ✅ 32-bit sender fits 32-bit mask
+
+11. Frame count >= 1
+    Status: ✅ Sender uses 480
+
+12. Frame count * 4 <= UINT64_MAX
+    Status: ✅ No overflow risk
+
+13. Position + frame count <= UINT64_MAX
+    Status: ✅ 64-bit position has no wrap risk
+
+If ANY check fails → packet counted as invalid
+
+================================================================================
+SEQUENCE WRAPAROUND HANDLING
+================================================================================
+
+Receiver modular arithmetic (receiver.hpp:97, 107, 111):
+  mask_ = (1ULL << 32) - 1 = 0xFFFFFFFF
+  half_ = 1ULL << 31 = 2,147,483,648
+
+Forward distance calculation:
+  forward = (packet.sequence - head) & mask_
+
+Interpretation:
+  - forward = 0: Duplicate (same sequence)
+  - 0 < forward < half_: New packets, lost = forward - 1
+  - forward == half_: Ambiguous, rejected as invalid
+  - forward > half_: Treated as backward distance (old data)
+
+Sender requirement:
+  - Increment sequence by 1 each packet
+  - Never skip more than 2^31-1 packets
+  - Natural wrap at 2^32
+
+Example:
+  Packet 1: sequence = 0xFFFFFFFD
+  Packet 2: sequence = 0xFFFFFFFE
+  Packet 3: sequence = 0xFFFFFFFF
+  Packet 4: sequence = 0x00000000
+  Packet 5: sequence = 0x00000001
+
+Receiver behavior:
+  - Accepts all 5 packets
+  - No loss, no invalids
+  - Correctly wraps at boundary
+
+Status: ✅ FULLY SUPPORTED
+
+================================================================================
+SESSION RESET HANDLING
+================================================================================
+
+Receiver session management (receiver.hpp:83-94):
+  if (!session_ || session_->id != packet.session) {
+      if (retired_.count(packet.session)) {
+          ++stats_.retired_session;
+          return;
+      }
+      if (session_) {
+          retired_.insert(session_->id);
+          ++stats_.resets;
+      }
+      coverage_.clear();
+      slots_.fill(unseen);
+      session_ = Session{packet.session, packet.sequence};
+  }
+
+Behavior:
+  1. First packet: session_.id == 0 (uninitialized), new session created
+  2. Same session ID: Continue tracking (sequence check)
+  3. Different session ID (not retired): Old ID retired, new session created
+  4. Retired session ID: Packet dropped, counted as retired_session
+
+Sender requirement:
+  - Use unique session ID for each stream
+  - Never reuse a previous session ID in the same receiver run
+  - Change ID on stream restart (or use random value each time)
+
+Risk: Session ID reuse → packet appears as huge sequence jump or is dropped
+
+Status: ✅ SUPPORTED IF SENDER USES UNIQUE IDS
+
+================================================================================
+ASSUMPTIONS: WHAT SENDER MUST SATISFY
+================================================================================
+
+ASSUMPTION 1: Every datagram is exactly header + payload
+  Rule: (header_size + payload_bytes) == datagram_size
+  Consequence: Size mismatch → invalid
+  Sender Action: No trailing padding, no gaps
+
+ASSUMPTION 2: Payload length field tells exact audio byte count
+  Rule: payload_bytes == frame_count * 4
+  Consequence: Mismatch → invalid
+  Sender Action: Always payload_bytes = frames * 4
+
+ASSUMPTION 3: Audio is PCM16 stereo interleaved
+  Rule: 4 bytes per frame, never inspected
+  Consequence: Wrong format goes undetected but playback fails
+  Sender Action: Respect format for downstream use
+
+ASSUMPTION 4: Session IDs are unique within receiver run
+  Rule: Reused ID → packet dropped as retired_session
+  Consequence: Restart with same ID → data loss
+  Sender Action: Random or counter-based ID, never repeat
+
+ASSUMPTION 5: Sequence numbers increment by exactly 1
+  Rule: (seq_i+1 - seq_i) & mask == 1 (or wrap)
+  Consequence: Non-increment → loss counted wrongly
+  Sender Action: Increment counter per packet, allow natural wrap
+
+ASSUMPTION 6: Sample positions are absolute within session
+  Rule: position = absolute frame index, not relative
+  Consequence: Relative positions → coverage map wrong
+  Sender Action: Track global position, increment by frame_count
+
+ASSUMPTION 7: Frame count is consistent or variable (both accepted)
+  Rule: At least 1 frame per packet, usually same
+  Consequence: Zero-frame → invalid
+  Sender Action: Never send zero-frame packets
+
+ASSUMPTION 8: Timestamps are present but never validated
+  Rule: Decoded and stored, never compared or checked
+  Consequence: Wrong timestamp goes unnoticed
+  Sender Action: Arbitrary value acceptable for validation
+
+ASSUMPTION 9: Byte order is consistent across all fields
+  Rule: Same endianness for every numeric field
+  Consequence: Mixed endian → all numbers garbage
+  Sender Action: Use network byte order or native (must specify)
+
+ASSUMPTION 10: Magic and version match layout exactly
+  Rule: Bit-for-bit match required
+  Consequence: Mismatch → all packets invalid
+  Sender Action: Hardcoded constants, same values in layout
+
+ASSUMPTION 11: Flags bits are only those in the mask
+  Rule: (flags & ~mask) == 0
+  Consequence: Out-of-mask bit → invalid
+  Sender Action: Only set allowed flag bits
+
+ASSUMPTION 12: Reserved bytes follow rule (zero or ignore)
+  Rule: If layout says "zero", no nonzero bytes allowed
+  Consequence: Nonzero in zero-rule → invalid
+  Sender Action: Always zero reserved bytes if contract requires
+
+================================================================================
+COMPATIBILITY RISKS
+================================================================================
+
+RISK 1: Session ID Reuse [HIGHEST]
+  Trigger: Sender restart with same ID as before
+  Impact: Packets interpreted as same stream with huge sequence jump
+  Result: Packets invalid, lost count wrong, or duplicates detected
+  Mitigation: Sender must use new unique ID on every restart
+
+RISK 2: Layout File Wrong [HIGH]
+  Trigger: Incorrect offsets, widths, byte order, magic, version
+  Impact: All packets fail validation
+  Result: Receiver shows 0% acceptance, all invalid
+  Mitigation: Hand-verify layout against one real datagram
+
+RISK 3: Byte Order Mismatch [HIGH]
+  Trigger: Sender uses little-endian but layout says big-endian
+  Impact: All numbers decode as garbage
+  Result: Validation failures, all packets invalid
+  Mitigation: Confirm byte order, test with known datagram
+
+RISK 4: Sequence Wraparound Near Boundary [MEDIUM]
+  Trigger: Sender sends packets with sequence near 2^32-1
+  Impact: Risk of ambiguous half-space distance (0x80000000)
+  Result: Packet rejected if distance == half-space
+  Mitigation: Unlikely in practice, sequence increments naturally
+
+RISK 5: Large Sample Position Jumps [MEDIUM]
+  Trigger: Sender skips samples (silence, retransmit with new position)
+  Impact: Coverage map shows disjoint intervals
+  Result: uncovered_frames count is high
+  Mitigation: Expected behavior, not a risk (receiver handles it)
+
+RISK 6: Flags Validation [LOW]
+  Trigger: Sender sets flag bits outside allowed mask
+  Impact: Packets with out-of-mask flags become invalid
+  Result: Sudden drop to 0% acceptance if flags added
+  Mitigation: Layout must specify correct mask (usually 0)
+
+RISK 7: Reserved Bytes Nonzero [LOW]
+  Trigger: Sender leaves reserved bytes uninitialized
+  Impact: If layout says "zero", packets become invalid
+  Result: Sudden drop to 0% acceptance
+  Mitigation: Sender must zero reserved bytes or layout says "ignore"
+
+RISK 8: Session Timeout Not Detected [LOW]
+  Trigger: Sender goes quiet without sending session-end marker
+  Impact: Receiver keeps waiting (no timeout mechanism)
+  Result: Stalled appearance (expected, not a bug)
+  Mitigation: Recognized limitation of validator
+
+================================================================================
+INTEGRATION TEST PLAN
+================================================================================
+
+TEST 1: Layout Validation
+  Steps:
+    1. Capture one real datagram
+    2. Decode by hand using layout offsets
+    3. Verify magic, version, session, sequence, position, frame_count
+  Pass Criteria:
+    All decoded values match expected sender values
+
+TEST 2: Loopback Test
+  Command: python test_loopback.py ./receiver.exe
+  Pass Criteria:
+    - All test cases pass
+    - Receiver handles synthetic packets correctly
+
+TEST 3: Clean Run
+  Command: ./receiver sender.layout 127.0.0.1 5000 127.0.0.1 60
+  Sender: 60 seconds of normal streaming (28,800 packets @ 100 pps)
+  Pass Criteria:
+    - invalid = 0
+    - accepted = received = 28,800
+    - lost = 0
+    - duplicate = 0
+    - out_of_order = 0
+    - resets = 0
+    - uncovered_frames = 0
+
+TEST 4: Session Reset
+  Steps:
+    1. Run sender for 10 packets
+    2. Stop sender
+    3. Restart sender (new session ID)
+    4. Run for 10 more packets
+  Pass Criteria:
+    - resets = 1
+    - Two different session IDs reported
+    - highest_sequence resets to baseline on new session
+    - retired_session = 0 (old packets not seen)
+
+TEST 5: Sequence Wrap
+  Steps:
+    1. Send packets with sequence near 0xFFFFFFFD
+    2. Continue sending across 0xFFFFFFFF boundary to 0x00000005
+    3. Continue for several packets
+  Pass Criteria:
+    - invalid = 0
+    - lost = 0
+    - accepted = received
+    - No spurious loss near boundary
+
+TEST 6: Network Loss
+  Steps:
+    1. Use network impairment tool (netem, tc, comctl, etc.)
+    2. Drop 10% of packets randomly
+    3. Run for 300 packets
+  Pass Criteria:
+    - lost ≈ 30 packets (10% of 300)
+    - invalid = 0
+    - duplicate = 0
+
+TEST 7: Out-of-Order Delivery
+  Steps:
+    1. Use network tool to reorder 5% of packets
+    2. Run for 300 packets
+  Pass Criteria:
+    - out_of_order ≈ 15 packets (5% of 300)
+    - Some out_of_order packets may reduce lost count (filling gaps)
+    - invalid = 0
+
+TEST 8: Duplicate Delivery
+  Steps:
+    1. Use network tool to duplicate 2% of packets
+    2. Run for 300 packets
+  Pass Criteria:
+    - duplicate ≈ 6 packets (2% of 300)
+    - accepted = unique packets only
+    - invalid = 0
+
+TEST 9: Late Arrival (Reordering + Loss Recovery)
+  Steps:
+    1. Drop packet N
+    2. Continue sending N+1, N+2, ...
+    3. Send packet N again (retransmit)
+  Pass Criteria:
+    - Packet N initially counted as lost
+    - Late packet N accepted (counted as out_of_order)
+    - lost count decremented
+    - duplicate not incremented (not a duplicate of N+1)
+
+TEST 10: Datagram on Different PC
+  Steps:
+    1. Run sender on PC A, receiver on PC B
+    2. Use sender address filter: receiver <layout> 0.0.0.0 5000 <PC_A_IP>
+    3. Run for 60 seconds
+  Pass Criteria:
+    - invalid = 0
+    - accepted = received
+    - Similar packet rate as loopback
+    - No connection errors or timeouts
+
+TEST 11: Receiver Joining Mid-Stream
+  Steps:
+    1. Start sender
+    2. Send for 10 seconds (1,000 packets)
+    3. Start receiver
+    4. Run receiver for 10 seconds
+  Pass Criteria:
+    - Receiver doesn't crash
+    - First valid packet becomes baseline
+    - No resets counted
+    - Accepts all subsequent packets
+    - uncovered_frames = 0 (no leading gap assumption)
+
+TEST 12: Version Mismatch
+  Steps:
+    1. Create wrong-version layout
+    2. Send real packets
+    3. Run receiver with wrong layout
+  Pass Criteria:
+    - All packets counted as invalid
+    - Receiver continues running (doesn't crash)
+
+TEST 13: Invalid Magic
+  Steps:
+    1. Create wrong-magic layout
+    2. Send real packets
+    3. Run receiver with wrong layout
+  Pass Criteria:
+    - All packets counted as invalid
+    - Receiver continues running
+
+TEST 14: Frame Count Zero
+  Steps:
+    1. Create synthetic packet with frame_count = 0
+    2. Send via test fixture
+  Pass Criteria:
+    - Packet counted as invalid
+    - Receiver continues running
+
+================================================================================
+CONCLUSION
+================================================================================
+
+VERDICT: ✅ FULLY COMPATIBLE, NO PROTOCOL CHANGES NEEDED
+
+Your sender specification is fully supported by the receiver without any
+code changes. The receiver correctly implements the protocol contract and
+handles all specified field widths, data types, and sequence semantics.
+
+BLOCKER: You must provide a correct layout file extracted from the sender's
+serializer. Without it, the receiver cannot decode any packets.
+
+NEXT STEPS:
+  1. Extract layout from sender code (magic, version, offsets, widths)
+  2. Write sender.layout file
+  3. Test with loopback
+  4. Test with real sender
+  5. Verify integration
+
+No receiver modifications are required.
+
+================================================================================

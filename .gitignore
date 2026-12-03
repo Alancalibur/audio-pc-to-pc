@@ -1,0 +1,32 @@
+# CMake and native build outputs
+**/build/
+**/build-*/
+**/build*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+CTestTestfile.cmake
+Testing/
+.ninja_*
+
+# Compiled artifacts
+*.exe
+*.dll
+*.obj
+*.o
+*.lib
+*.a
+*.pdb
+*.ilk
+*.bin
+
+# Local archives, logs, and measurements
+*.rar
+*.zip
+*.log
+**/wasapi_measurement_console*.txt
+
+# IDE-local files
+.vs/
+*.user
+*.suo

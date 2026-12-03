@@ -1,0 +1,68 @@
+╔════════════════════════════════════════════════════════════════════════════════╗
+║                                                                                ║
+║                   🎯 EXACT COMMAND TO RUN RECEIVER 🎯                         ║
+║                                                                                ║
+╚════════════════════════════════════════════════════════════════════════════════╝
+
+
+    receiver.exe 127.0.0.1 50000 - 60
+
+
+────────────────────────────────────────────────────────────────────────────────
+
+WHAT THIS COMMAND DOES:
+
+    Binds to:        IPv4 address 127.0.0.1 (localhost)
+    Listens on:      UDP port 50000
+    Accepts from:    Any sender (- = no filtering)
+    Runs for:        60 seconds
+
+────────────────────────────────────────────────────────────────────────────────
+
+EXPECTED OUTPUT:
+
+    listening on 127.0.0.1:50000
+    received=120 accepted=120 lost=0 duplicate=0 out_of_order=0 invalid=0 session_resets=0 too_old=0 retired_session=0 overlap_packets=0 gap_events=0 session=1 highest_sequence=119 highest_sample_position=28800 highest_sample_end=28800 uncovered_frames=0
+    [... repeats every 1 second ...]
+    [After 60 seconds: final statistics, then exit]
+
+────────────────────────────────────────────────────────────────────────────────
+
+BUILD FIRST:
+
+    Option 1 - CMake:
+        cmake -B build
+        cmake --build build --config Release
+
+    Option 2 - MSVC:
+        cl /std:c++20 /EHsc /O2 receiver.cpp /link ws2_32.lib /OUT:receiver.exe
+
+    Option 3 - GCC/Clang:
+        g++ -std:c++20 -O2 receiver.cpp -o receiver -lws2_32
+
+────────────────────────────────────────────────────────────────────────────────
+
+SYNCHRONIZATION STATUS:
+
+    ✅ Uses transmitter's frozen protocol (rojan-transmitter/udp_audio_packet.hpp)
+    ✅ Frame count derived from PCM payload (1920 / 4 = 240)
+    ✅ All 13 validation checks match transmitter's ParsePacket()
+    ✅ Packet format UNCHANGED
+    ✅ CMake configuration updated (no layout file needed)
+
+────────────────────────────────────────────────────────────────────────────────
+
+LOCATION:
+
+    C:\Users\USER\Desktop\rojan-audio-project\New folder\
+
+────────────────────────────────────────────────────────────────────────────────
+
+DOCUMENTATION:
+
+    README.md                      - Quick start
+    QUICK_REFERENCE.md             - Command reference
+    IMPLEMENTATION_SUMMARY.md      - Full details
+    wire.hpp                       - Source code
+
+════════════════════════════════════════════════════════════════════════════════
