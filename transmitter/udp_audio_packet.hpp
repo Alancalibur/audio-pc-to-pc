@@ -95,6 +95,49 @@ struct PacketizeResult final
     explicit operator bool() const noexcept { return error == PacketError::none; }
 };
 
+class PacketizationBuffer final
+{
+public:
+    std::size_t PendingFrames() const noexcept { return m_pendingFrames; }
+    std::size_t AvailableFrames() const noexcept
+    {
+        return kFramesPerPacket - m_pendingFrames;
+    }
+    bool IsReady() const noexcept { return m_pendingFrames == kFramesPerPacket; }
+
+    std::span<std::byte> WritablePayload() noexcept
+    {
+        return std::span<std::byte>(m_payload).subspan(
+            m_pendingFrames * kBytesPerFrame);
+    }
+
+    bool CommitFrames(const std::size_t frames) noexcept
+    {
+        if (frames == 0 || frames > AvailableFrames())
+        {
+            return false;
+        }
+        m_pendingFrames += frames;
+        return true;
+    }
+
+    std::span<const std::byte> Payload() const noexcept { return m_payload; }
+
+    bool ConsumePacket() noexcept
+    {
+        if (!IsReady())
+        {
+            return false;
+        }
+        m_pendingFrames = 0;
+        return true;
+    }
+
+private:
+    std::array<std::byte, kPayloadSize> m_payload{};
+    std::size_t m_pendingFrames = 0;
+};
+
 namespace detail
 {
 template <typename UInt>

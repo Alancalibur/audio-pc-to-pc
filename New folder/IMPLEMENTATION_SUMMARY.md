@@ -174,13 +174,13 @@ cmake --build build --config Release
 
 ### MSVC
 ```bash
-cl /std:c++20 /EHsc /O2 receiver.cpp /link ws2_32.lib /OUT:receiver.exe
+cl /std:c++20 /EHsc /O2 receiver.cpp discovery_responder.cpp /link ws2_32.lib /OUT:receiver.exe
 receiver.exe 127.0.0.1 50000 - 60
 ```
 
 ### GCC/Clang
 ```bash
-g++ -std=c++20 -O2 receiver.cpp -o receiver -lws2_32
+g++ -std=c++20 -O2 receiver.cpp discovery_responder.cpp -pthread -o receiver -lws2_32
 ./receiver 127.0.0.1 50000 - 60
 ```
 

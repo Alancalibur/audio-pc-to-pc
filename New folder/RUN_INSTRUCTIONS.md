@@ -16,13 +16,13 @@ is required.
 ### Option 2: Manual Compilation with MSVC
 ```bash
 cd "C:\Users\USER\Desktop\rojan-audio-project\New folder"
-cl /std:c++20 /EHsc /O2 receiver.cpp /link ws2_32.lib /OUT:receiver.exe
+cl /std:c++20 /EHsc /O2 receiver.cpp discovery_responder.cpp /link ws2_32.lib /OUT:receiver.exe
 ```
 
 ### Option 3: Manual Compilation with GCC/Clang
 ```bash
 cd "C:\Users\USER\Desktop\rojan-audio-project\New folder"
-g++ -std=c++20 -O2 receiver.cpp -o receiver -lws2_32
+g++ -std=c++20 -O2 receiver.cpp discovery_responder.cpp -pthread -o receiver -lws2_32
 ```
 
 ---

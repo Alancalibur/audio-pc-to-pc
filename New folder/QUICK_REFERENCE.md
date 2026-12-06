@@ -15,10 +15,10 @@ receiver.exe 127.0.0.1 50000 - 60
 cmake -B build && cmake --build build --config Release
 
 # MSVC
-cl /std:c++20 /EHsc /O2 receiver.cpp /link ws2_32.lib /OUT:receiver.exe
+cl /std:c++20 /EHsc /O2 receiver.cpp discovery_responder.cpp /link ws2_32.lib /OUT:receiver.exe
 
 # GCC/Clang
-g++ -std=c++20 -O2 receiver.cpp -o receiver -lws2_32
+g++ -std=c++20 -O2 receiver.cpp discovery_responder.cpp -pthread -o receiver -lws2_32
 ```
 
 ---

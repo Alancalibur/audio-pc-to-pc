@@ -55,7 +55,7 @@ cmake --build build --config Release
 ### Windows with MSVC:
 ```bash
 cd "C:\Users\USER\Desktop\rojan-audio-project\New folder"
-cl /std:c++20 /EHsc /O2 receiver.cpp /link ws2_32.lib /OUT:receiver.exe
+cl /std:c++20 /EHsc /O2 receiver.cpp discovery_responder.cpp /link ws2_32.lib /OUT:receiver.exe
 receiver.exe 127.0.0.1 50000 - 60
 ```
 

@@ -1,7 +1,9 @@
 cmake_minimum_required(VERSION 3.15)
 project(rojan_receiver_frozen LANGUAGES CXX)
 
-add_executable(receiver receiver.cpp)
+find_package(Threads REQUIRED)
+
+add_executable(receiver receiver.cpp discovery_responder.cpp)
 target_compile_features(receiver PRIVATE cxx_std_20)
 set_target_properties(receiver PROPERTIES CXX_EXTENSIONS OFF)
 
@@ -9,8 +11,10 @@ set_target_properties(receiver PROPERTIES CXX_EXTENSIONS OFF)
 target_include_directories(receiver PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/..")
 
 if(WIN32)
-    target_link_libraries(receiver PRIVATE ws2_32 ole32 uuid)
+    target_link_libraries(receiver PRIVATE ws2_32 ole32 uuid Threads::Threads)
     target_compile_definitions(receiver PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX _WIN32_WINNT=0x0600)
+else()
+    target_link_libraries(receiver PRIVATE Threads::Threads)
 endif()
 
 # Add regression test

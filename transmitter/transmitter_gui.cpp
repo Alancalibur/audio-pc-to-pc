@@ -20,6 +20,7 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -59,6 +60,17 @@ int RunExistingTransmitter(int argc, char* argv[]);
 namespace
 {
 using Microsoft::WRL::ComPtr;
+
+struct FatalErrorContext final
+{
+    const wchar_t* source;
+    const wchar_t* possibleCause;
+    const wchar_t* suggestedAction;
+};
+
+void UpdateControls(struct AppState& app);
+FatalErrorContext ClassifyFatalError(const std::string& message);
+void ShowFatalError(struct AppState& app, const std::string& message);
 
 constexpr wchar_t kWindowClass[] = L"AudioTransmitterGuiWindow";
 constexpr wchar_t kMeterClass[] = L"AudioTransmitterMeter";
@@ -341,6 +353,104 @@ std::wstring Utf8ToWide(const std::string& value)
     MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value.data(),
                         static_cast<int>(value.size()), result.data(), count);
     return result;
+}
+
+FatalErrorContext ClassifyFatalError(const std::string& message)
+{
+    std::string lowered = message;
+    std::transform(lowered.begin(), lowered.end(), lowered.begin(),
+                   [](const unsigned char character) {
+                       return static_cast<char>(std::tolower(character));
+                   });
+    const auto contains = [&lowered](const char* const text) {
+        return lowered.find(text) != std::string::npos;
+    };
+
+    if (contains("receiver ipv4") || contains("receiver address"))
+    {
+        return {
+            L"Network Configuration",
+            L"The receiver address may be invalid or unreachable.",
+            L"Check the receiver IPv4 address and verify network connectivity."};
+    }
+    if (contains("wasapi") || contains("capture") ||
+        contains("callback") || contains("qpc"))
+    {
+        return {
+            L"WASAPI Capture",
+            L"The audio device or driver may have failed or returned an unsupported capture buffer.",
+            L"Check the audio device format and availability. Restart streaming and review the capture log."};
+    }
+    if (contains("sendto") || contains("socket") || contains("winsock") ||
+        contains("udp"))
+    {
+        return {
+            L"UDP Transport",
+            L"The network socket or route to the receiver may be unavailable.",
+            L"Verify network connectivity, the receiver IPv4 address, and UDP port 50000."};
+    }
+    if (contains("packet") || contains("protocol") ||
+        contains("sample position") || contains("timestamp"))
+    {
+        return {
+            L"Audio Protocol",
+            L"The captured data could not be represented as a valid audio packet.",
+            L"Restart streaming and review the capture log for packet or timing errors."};
+    }
+    if (contains("audio") || contains("endpoint") || contains("render") ||
+        contains("meter") || contains("device"))
+    {
+        return {
+            L"Audio Device",
+            L"The Windows audio device may be unavailable or configured with an unsupported format.",
+            L"Check the audio device and its permissions, then restart streaming."};
+    }
+    if (contains("pipe") || contains("thread") || contains("console") ||
+        contains("window"))
+    {
+        return {
+            L"UI / Runtime",
+            L"The transmitter could not initialize or communicate with its background worker.",
+            L"Restart streaming. If the problem persists, restart the application and review the capture log."};
+    }
+    return {
+        L"Transmitter Runtime",
+        L"The transmitter encountered an unexpected runtime failure.",
+        L"Restart streaming. Check the audio device and receiver address, then review the capture log."};
+}
+
+void ShowFatalError(AppState& app, const std::string& message)
+{
+    const FatalErrorContext context = ClassifyFatalError(message);
+    const std::wstring wideMessage = Utf8ToWide(message);
+    SYSTEMTIME now{};
+    GetLocalTime(&now);
+    wchar_t timestamp[64]{};
+    swprintf_s(timestamp, std::size(timestamp),
+               L"%04u-%02u-%02u %02u:%02u:%02u",
+               now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute,
+               now.wSecond);
+
+    const std::wstring details =
+        L"Error:\r\n" + wideMessage +
+        L"\r\n\r\nSource:\r\n" + context.source +
+        L"\r\n\r\nPossible Cause:\r\n" + context.possibleCause +
+        L"\r\n\r\nSuggested Action:\r\n" + context.suggestedAction +
+        L"\r\n\r\nTime: " + timestamp +
+        L"\r\n\r\nStreaming has been stopped safely.";
+    const std::wstring diagnostic =
+        L"Audio Transmitter Error [" + std::wstring(context.source) +
+        L"]: " + wideMessage + L"\r\n";
+    OutputDebugStringW(diagnostic.c_str());
+
+    {
+        std::lock_guard<std::mutex> lock(app.outputMutex);
+        app.engineError = message;
+    }
+    app.runStatus = RunStatus::error;
+    UpdateControls(app);
+    MessageBoxW(app.window, details.c_str(), L"Audio Transmitter Error",
+                MB_OK | MB_ICONERROR);
 }
 
 std::wstring GroupedNumber(const std::uint64_t number)
@@ -1088,13 +1198,8 @@ void StartEngine(AppState& app)
     std::string outputError;
     if (!ConfigureEngineOutput(app, outputError))
     {
-        app.runStatus = RunStatus::error;
-        {
-            std::lock_guard<std::mutex> lock(app.outputMutex);
-            app.engineError = outputError;
-        }
-        MessageBoxW(app.window, Utf8ToWide(outputError).c_str(),
-                    L"Could not start transmitter", MB_OK | MB_ICONERROR);
+        ShowFatalError(app, outputError);
+        app.runStatus = RunStatus::idle;
         return;
     }
 
@@ -1130,7 +1235,22 @@ void StartEngine(AppState& app)
             char programName[] = "wasapi_loopback_measure";
             std::string mutableAddress = address;
             char* arguments[] = {programName, mutableAddress.data()};
-            app.engineResult = RunExistingTransmitter(2, arguments);
+            try
+            {
+                app.engineResult = RunExistingTransmitter(2, arguments);
+            }
+            catch (const std::exception& exception)
+            {
+                std::fprintf(stderr, "Error: %s\n", exception.what());
+                app.engineResult = 1;
+            }
+            catch (...)
+            {
+                std::fprintf(
+                    stderr,
+                    "Error: Unexpected non-standard transmitter failure.\n");
+                app.engineResult = 1;
+            }
             RestoreStdout(app);
             app.engineRunning.store(false, std::memory_order_release);
             PostMessageW(app.window, kEngineFinishedMessage, 0, 0);
@@ -1144,13 +1264,9 @@ void StartEngine(AppState& app)
             app.outputThread.join();
         }
         app.engineRunning.store(false, std::memory_order_release);
-        app.runStatus = RunStatus::error;
-        {
-            std::lock_guard<std::mutex> lock(app.outputMutex);
-            app.engineError = exception.what();
-        }
-        MessageBoxW(app.window, Utf8ToWide(exception.what()).c_str(),
-                    L"Could not start transmitter", MB_OK | MB_ICONERROR);
+        app.engineStarted.store(false, std::memory_order_release);
+        ShowFatalError(app, exception.what());
+        app.runStatus = RunStatus::idle;
     }
 }
 
@@ -1183,11 +1299,11 @@ void FinishEngine(AppState& app)
             error = "The transmitter stopped with exit code " +
                     std::to_string(app.engineResult) + ".";
         }
-        {
-            std::lock_guard<std::mutex> lock(app.outputMutex);
-            app.engineError = error;
-        }
-        app.runStatus = RunStatus::error;
+        ShowFatalError(app, error);
+        app.engineStarted.store(false, std::memory_order_release);
+        app.stopRequested.store(false, std::memory_order_release);
+        app.stopSignaled.store(false, std::memory_order_release);
+        app.runStatus = RunStatus::idle;
     }
     else
     {

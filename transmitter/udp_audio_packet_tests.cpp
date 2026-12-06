@@ -1,5 +1,6 @@
 #include "udp_audio_packet.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -221,6 +222,52 @@ void TestCallbackPacketization()
               datagrams.front() == std::byte{0x7F},
           "packetizer validates output capacity before writing");
 }
+
+void TestPacketizationBufferAcceptsArbitraryChunks()
+{
+    PacketizationBuffer buffer;
+    std::array<std::byte, 400 * kBytesPerFrame> input{};
+    for (std::size_t index = 0; index < input.size(); ++index)
+    {
+        input[index] = static_cast<std::byte>(index & 0xFF);
+    }
+
+    constexpr std::array<std::size_t, 2> firstChunks{73, 167};
+    std::size_t firstFrame = 0;
+    for (const std::size_t frames : firstChunks)
+    {
+        const std::size_t byteCount = frames * kBytesPerFrame;
+        std::copy_n(input.begin() + firstFrame * kBytesPerFrame, byteCount,
+                    buffer.WritablePayload().begin());
+        Check(buffer.CommitFrames(frames),
+              "arbitrary callback chunk is buffered");
+        firstFrame += frames;
+    }
+
+    Check(buffer.IsReady(), "buffer becomes ready at exactly 240 frames");
+    Check(std::equal(buffer.Payload().begin(), buffer.Payload().end(),
+                     input.begin()),
+          "buffer preserves frame order across callback boundaries");
+    Check(!buffer.CommitFrames(1),
+          "buffer refuses to overwrite an unconsumed full packet");
+    Check(buffer.ConsumePacket(), "complete packet can be consumed");
+    Check(buffer.PendingFrames() == 0,
+          "consuming packet leaves no stale frames");
+
+    constexpr std::array<std::size_t, 2> secondChunks{1, 159};
+    for (const std::size_t frames : secondChunks)
+    {
+        const std::size_t byteCount = frames * kBytesPerFrame;
+        std::copy_n(input.begin() + firstFrame * kBytesPerFrame, byteCount,
+                    buffer.WritablePayload().begin());
+        Check(buffer.CommitFrames(frames),
+              "arbitrary callback chunk is buffered after packet consumption");
+        firstFrame += frames;
+    }
+
+    Check(!buffer.IsReady() && buffer.PendingFrames() == 160,
+          "partial packet remains buffered until 240 frames are available");
+}
 } // namespace
 
 int main()
@@ -229,5 +276,6 @@ int main()
     TestSerializeValidation();
     TestParseValidation();
     TestCallbackPacketization();
+    TestPacketizationBufferAcceptsArbitraryChunks();
     std::cout << "All UDP audio packet tests passed.\n";
 }

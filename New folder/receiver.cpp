@@ -1,5 +1,6 @@
 #include "wire.hpp"
 #include "audio_playback.hpp"
+#include "discovery_responder.hpp"
 
 #include <charconv>
 #include <chrono>
@@ -118,6 +119,13 @@ int main(int argc, char** argv) try {
     if (filter && inet_pton(AF_INET, argv[3], &allowed) != 1)
         throw std::runtime_error("invalid sender address");
 
+    rojan::DiscoveryResponder discovery;
+    try {
+        discovery.Start();
+    } catch (const std::exception& error) {
+        std::cerr << "Discovery could not start: " << error.what() << '\n';
+    }
+
     using Clock = std::chrono::steady_clock;
     const auto stop = argc == 5
         ? Clock::now() + std::chrono::seconds(number(argv[4], 604800))
@@ -229,6 +237,7 @@ int main(int argc, char** argv) try {
         }
     }
     report(tracker);
+    discovery.Stop();
     return 0;
 } catch (const std::exception& error) {
     std::cerr << error.what() << '\n';

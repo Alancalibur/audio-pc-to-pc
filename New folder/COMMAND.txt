@@ -35,7 +35,7 @@ BUILD FIRST:
         cmake --build build --config Release
 
     Option 2 - MSVC:
-        cl /std:c++20 /EHsc /O2 receiver.cpp /link ws2_32.lib /OUT:receiver.exe
+        cl /std:c++20 /EHsc /O2 receiver.cpp discovery_responder.cpp /link ws2_32.lib /OUT:receiver.exe
 
     Option 3 - GCC/Clang:
         g++ -std:c++20 -O2 receiver.cpp -o receiver -lws2_32

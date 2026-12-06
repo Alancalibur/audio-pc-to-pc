@@ -8,8 +8,8 @@ plays the stream through the receiving computer's audio output.
 
 - [`transmitter/`](./transmitter/) — WASAPI loopback transmitter,
   packet format, and transport tests.
-- [`New folder/`](./New%20folder/) — receiver with WASAPI playback, protocol
-  handling, and related tests and run instructions.
+- [`New folder/`](./New%20folder/) — Windows receiver with WASAPI playback,
+  AUDC discovery response, protocol handling, and related tests.
 - [`receiver/`](./receiver/) — standalone receiver/validator
   implementation and protocol documentation.
 - [`latency-test/`](./latency-test/) — separate UDP RTT probe for comparing
@@ -26,6 +26,8 @@ remembered receiver IPv4, local interface details, stream format, live packet
 and bitrate statistics, and per-channel peak meters. Its RMS display is an
 estimate derived from sampled endpoint peak readings. The main content scrolls
 vertically when it exceeds the window and relayouts when the window is resized.
+WASAPI capture buffers are accumulated and sent as fixed 240-frame UDP packets,
+independent of the frame count in each capture callback.
 Build and run it from PowerShell:
 
 ```powershell
@@ -70,8 +72,8 @@ seconds without an announcement. Selecting a row fills the existing receiver
 IPv4 field; manual entry remains available. For example, the list may show
 `Galaxy M22 | 192.168.1.112 | v1 | 0.1 s ago`.
 
-The transmitter-side discovery service and UI are implemented here. The Android
-receiver source is not included in this repository yet, so it must implement
-the `50001` listener and `ANNOUNCE` response before receivers can appear. This
-control channel does not add heartbeat or online verification and does not
-modify audio packets or streaming behavior.
+The transmitter-side discovery service and UI are implemented here, and the
+Windows PC receiver in [`New folder/`](./New%20folder/) responds to discovery
+requests with its persistent instance ID and host name. The Android receiver
+source is not included yet. This control channel does not add heartbeat or
+online verification and does not modify audio packets or streaming behavior.

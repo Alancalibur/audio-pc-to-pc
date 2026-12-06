@@ -14,6 +14,12 @@ On Windows, the receiver plays accepted audio through the default playback
 device. It prebuffers two packets (about 10 ms) before playback begins; a virtual
 audio device is not required.
 
+The receiver also starts a separate discovery responder on UDP port `50001`.
+Valid `AUDC` `DISCOVER` requests receive an `ANNOUNCE` reply at the request's
+source address and port. Its persistent instance ID is stored under the user's
+local application data directory on Windows. The audio listener and AUDP
+transport remain on the configured audio port (`50000` by default).
+
 ---
 
 ## 📋 Exact Command
@@ -66,13 +72,13 @@ cmake --build build --config Release
 
 ### Option 2: MSVC (Windows)
 ```bash
-cl /std:c++20 /EHsc /O2 receiver.cpp /link ws2_32.lib /OUT:receiver.exe
+cl /std:c++20 /EHsc /O2 receiver.cpp discovery_responder.cpp /link ws2_32.lib /OUT:receiver.exe
 receiver.exe 127.0.0.1 50000 - 60
 ```
 
 ### Option 3: GCC/Clang (Linux/macOS)
 ```bash
-g++ -std=c++20 -O2 receiver.cpp -o receiver -lws2_32
+g++ -std=c++20 -O2 receiver.cpp discovery_responder.cpp -pthread -o receiver -lws2_32
 ./receiver 127.0.0.1 50000 - 60
 ```
 
@@ -134,6 +140,8 @@ New folder/
 ├── receiver.exe                 ← Compiled binary
 ├── CMakeLists.txt               ← Build configuration
 ├── receiver.cpp                 ← Main program
+├── discovery_responder.cpp      ← Separate AUDC listener and reply path
+├── discovery_responder.hpp      ← Discovery responder lifecycle
 ├── receiver.hpp                 ← Packet tracker
 ├── wire.hpp                     ← Frozen protocol decoder
 │

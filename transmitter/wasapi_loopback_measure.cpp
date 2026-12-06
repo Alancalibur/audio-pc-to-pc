@@ -342,19 +342,20 @@ struct StreamSession final
 };
 
 void EncodePcm16Payload(const BYTE* const data, const DWORD flags,
-                        const UINT32 frames,
+                        const UINT32 callbackFrames,
+                        const std::size_t frames,
                         const std::size_t firstFrame,
                         const AudioFormat& format,
                         const std::span<std::byte> payload)
 {
     constexpr auto channels = audio::transport::kChannelCount;
     constexpr auto bytesPerFrame = audio::transport::kBytesPerFrame;
-    if (frames != audio::transport::kFramesPerPacket ||
-        frames > audio::transport::kFramesPerCallback ||
-        firstFrame > audio::transport::kFramesPerCallback - frames ||
-        payload.size() != audio::transport::kPayloadSize)
+    if (frames == 0 || firstFrame > callbackFrames ||
+        frames > callbackFrames - firstFrame ||
+        frames > std::numeric_limits<std::size_t>::max() / bytesPerFrame ||
+        payload.size() != frames * bytesPerFrame)
     {
-        throw std::runtime_error("Unexpected WASAPI packet size");
+        throw std::runtime_error("Unexpected WASAPI buffer size");
     }
     if (format.sampleRate != audio::transport::kSampleRateHz ||
         format.channels != channels ||
@@ -438,28 +439,40 @@ public:
                              const UINT64 qpcPosition100ns,
                              const AudioFormat& format)
     {
-        if (frames != audio::transport::kFramesPerCallback)
-        {
-            throw std::runtime_error(
-                "WASAPI callback does not contain 480 frames");
-        }
-
-        std::array<std::byte, audio::transport::kPayloadSize> payload{};
         std::array<std::byte, audio::transport::kDatagramSize> datagram{};
-        for (std::size_t packetIndex = 0;
-             packetIndex < audio::transport::kPacketsPerCallback;
-             ++packetIndex)
+        std::size_t firstFrame = 0;
+        while (firstFrame < frames)
         {
-            const std::size_t firstFrame =
-                packetIndex * audio::transport::kFramesPerPacket;
-            EncodePcm16Payload(data, flags,
-                               static_cast<UINT32>(
-                                   audio::transport::kFramesPerPacket),
-                               firstFrame, format, payload);
-            const std::uint64_t packetOffsetNs =
-                packetIndex * audio::transport::kPacketDurationNs;
+            const std::size_t frameCount = std::min<std::size_t>(
+                static_cast<std::size_t>(frames) - firstFrame,
+                m_packetBuffer.AvailableFrames());
+            if (m_packetBuffer.PendingFrames() == 0)
+            {
+                m_pendingQpcPosition100ns = qpcPosition100ns;
+                m_pendingPacketOffsetNs =
+                    firstFrame * audio::transport::kPacketDurationNs /
+                    audio::transport::kFramesPerPacket;
+            }
+
+            const std::size_t byteCount =
+                frameCount * audio::transport::kBytesPerFrame;
+            EncodePcm16Payload(
+                data, flags, frames, frameCount, firstFrame, format,
+                m_packetBuffer.WritablePayload().first(byteCount));
+            if (!m_packetBuffer.CommitFrames(frameCount))
+            {
+                throw std::logic_error("Could not buffer captured audio frames");
+            }
+            firstFrame += frameCount;
+
+            if (!m_packetBuffer.IsReady())
+            {
+                continue;
+            }
+
             const AudioPacketView packet = session.MakePacket(
-                payload, qpcPosition100ns, packetOffsetNs);
+                m_packetBuffer.Payload(), m_pendingQpcPosition100ns,
+                m_pendingPacketOffsetNs);
             const audio::transport::SerializeResult serialized =
                 audio::transport::SerializePacket(packet, datagram);
             if (!serialized)
@@ -483,6 +496,10 @@ public:
                     "sendto returned a short UDP datagram");
             }
             session.CommitPacket(packet.monotonicTimestampNs);
+            if (!m_packetBuffer.ConsumePacket())
+            {
+                throw std::logic_error("Could not consume a completed audio packet");
+            }
         }
     }
 
@@ -503,6 +520,9 @@ private:
     WinsockSession m_winsock;
     UniqueSocket m_socket;
     sockaddr_in m_destination{};
+    audio::transport::PacketizationBuffer m_packetBuffer;
+    UINT64 m_pendingQpcPosition100ns = 0;
+    std::uint64_t m_pendingPacketOffsetNs = 0;
 };
 
 bool DescribePcmFormat(const WAVEFORMATEX& format, AudioFormat& description)
@@ -731,12 +751,13 @@ public:
         m_totalCallbackFrames += frames;
     }
 
-    void RecordPacket(const UINT32 frames, const UINT64 qpcPosition) noexcept
+    void RecordCaptureBuffer(const UINT32 frames,
+                             const UINT64 qpcPosition) noexcept
     {
         m_totalFrames += frames;
         m_windowFrames += frames;
-        ++m_windowPacketCount;
-        ++m_totalPacketCount;
+        ++m_windowCaptureBufferCount;
+        ++m_totalCaptureBufferCount;
 
         if (m_hasPreviousPacketTimestamp && qpcPosition > m_previousPacketTimestamp)
         {
@@ -760,11 +781,11 @@ public:
                   << " (" << format.bitsPerSample << "-bit)";
         PrintIntervalStatistics(m_windowIntervals);
 
-        std::cout << " avg-packet=";
-        if (m_windowPacketCount > 0)
+        std::cout << " avg-capture-buffer=";
+        if (m_windowCaptureBufferCount > 0)
         {
             std::cout << (static_cast<double>(m_windowFrames) /
-                          static_cast<double>(m_windowPacketCount))
+                          static_cast<double>(m_windowCaptureBufferCount))
                       << " frames";
         }
         else
@@ -772,7 +793,7 @@ public:
             std::cout << "n/a";
         }
 
-        std::cout << " avg-packet-cadence=";
+        std::cout << " avg-capture-buffer-cadence=";
         if (m_packetCadenceCount > 0)
         {
             std::cout << (m_packetCadenceSumMs /
@@ -793,7 +814,7 @@ public:
         {
             std::cout << "n/a";
         }
-        std::cout << " packets=" << m_windowPacketCount
+        std::cout << " capture-buffers=" << m_windowCaptureBufferCount
                   << " callbacks=" << m_windowCallbacks
                   << " total-frames=" << m_totalFrames << '\n';
 
@@ -801,7 +822,7 @@ public:
         m_windowCallbackFrames = 0;
         m_windowCallbacks = 0;
         m_windowFrames = 0;
-        m_windowPacketCount = 0;
+        m_windowCaptureBufferCount = 0;
         m_packetCadenceSumMs = 0.0;
         m_packetCadenceCount = 0;
     }
@@ -840,7 +861,7 @@ public:
             std::cout << "n/a\n";
         }
         std::cout << "Callbacks: " << m_totalCallbacks
-                  << " packets: " << m_totalPacketCount << '\n';
+                  << " capture buffers: " << m_totalCaptureBufferCount << '\n';
     }
 
 private:
@@ -920,8 +941,8 @@ private:
     bool m_hasPreviousPacketTimestamp = false;
     UINT64 m_totalFrames = 0;
     UINT64 m_windowFrames = 0;
-    UINT64 m_windowPacketCount = 0;
-    UINT64 m_totalPacketCount = 0;
+    UINT64 m_windowCaptureBufferCount = 0;
+    UINT64 m_totalCaptureBufferCount = 0;
     UINT64 m_windowCallbacks = 0;
     UINT64 m_totalCallbacks = 0;
     UINT64 m_windowCallbackFrames = 0;
@@ -968,28 +989,28 @@ UINT64 WasapiLoopbackCapture::DrainAvailablePackets(
     StreamSession& session)
 {
     UINT64 drainedFrames = 0;
-    UINT32 packetFrames = 0;
-    CheckHr(m_captureClient->GetNextPacketSize(&packetFrames),
+    UINT32 captureFrames = 0;
+    CheckHr(m_captureClient->GetNextPacketSize(&captureFrames),
             "IAudioCaptureClient::GetNextPacketSize");
 
-    while (packetFrames != 0)
+    while (captureFrames != 0)
     {
         BYTE* data = nullptr;
         DWORD flags = 0;
         UINT64 devicePosition = 0;
         UINT64 qpcPosition = 0;
-        CheckHr(m_captureClient->GetBuffer(&data, &packetFrames, &flags,
+        CheckHr(m_captureClient->GetBuffer(&data, &captureFrames, &flags,
                                            &devicePosition, &qpcPosition),
                 "IAudioCaptureClient::GetBuffer");
-        CaptureBufferLease bufferLease(m_captureClient.Get(), packetFrames);
+        CaptureBufferLease bufferLease(m_captureClient.Get(), captureFrames);
 
-        transmitter.SendCaptureCallback(session, data, flags, packetFrames,
+        transmitter.SendCaptureCallback(session, data, flags, captureFrames,
                                         qpcPosition, m_format);
-        statistics.RecordPacket(packetFrames, qpcPosition);
-        drainedFrames += packetFrames;
+        statistics.RecordCaptureBuffer(captureFrames, qpcPosition);
+        drainedFrames += captureFrames;
 
         bufferLease.Release();
-        CheckHr(m_captureClient->GetNextPacketSize(&packetFrames),
+        CheckHr(m_captureClient->GetNextPacketSize(&captureFrames),
                 "IAudioCaptureClient::GetNextPacketSize");
     }
 

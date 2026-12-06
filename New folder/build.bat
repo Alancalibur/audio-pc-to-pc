@@ -28,10 +28,10 @@ if not defined MSVC_VERSION (
 )
 
 echo Found MSVC compiler
-echo Building receiver.cpp...
+echo Building receiver...
 
-REM Compile receiver.cpp
-cl.exe /std:c++20 /EHsc /O2 receiver.cpp /link ws2_32.lib /OUT:receiver.exe
+REM Compile receiver and its discovery responder.
+cl.exe /std:c++20 /EHsc /O2 receiver.cpp discovery_responder.cpp /link ws2_32.lib /OUT:receiver.exe
 
 if !errorlevel! equ 0 (
     echo.
